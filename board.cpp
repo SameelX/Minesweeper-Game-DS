@@ -1,262 +1,136 @@
 #include "board.h"
-
 #include <iostream>
-#include <random>
-#include <algorithm>
+#include <cstdlib>
+#include <ctime>
 #include <queue>
 #include <stack>
 
-Board::Board(int rowCount, int colCount, int mines)
-    : rows(rowCount), cols(colCount), mineCount(mines) {
-    reset();
+Board::Board(int r, int c, int mines) {
+    rows = r; cols = c; totalMines = mines;
+    srand(time(0));
+    setupBoard();
 }
 
-bool Board::inside(int row, int col) const {
-    return row >= 0 && row < rows && col >= 0 && col < cols;
+bool Board::isValid(int r, int c) const {
+    return (r >= 0 && r < rows && c >= 0 && c < cols);
 }
 
-void Board::reset() {
-    hiddenBoard.assign(rows, std::vector<int>(cols, 0));
-    displayBoard.assign(rows, std::vector<char>(cols, '#'));
-
-    std::vector<int> positions(rows * cols);
-    for (int i = 0; i < rows * cols; ++i) {
-        positions[i] = i;
+void Board::setupBoard() {
+    flagCount = 0;
+    hiddenGrid.assign(rows, vector<int>(cols, 0));
+    displayGrid.assign(rows, vector<char>(cols, '#'));
+    int placed = 0;
+    while (placed < totalMines) {
+        int r = rand() % rows, c = rand() % cols;
+        if (hiddenGrid[r][c] != -1) { hiddenGrid[r][c] = -1; placed++; }
     }
-
-    std::random_device rd;
-    std::mt19937 generator(rd());
-    std::shuffle(positions.begin(), positions.end(), generator);
-
-    const int safeMineCount = std::min(mineCount, rows * cols);
-    for (int i = 0; i < safeMineCount; ++i) {
-        int position = positions[i];
-        hiddenBoard[position / cols][position % cols] = -1;
-    }
-
-    calculateNumbers();
+    countAdjacentMines();
 }
 
-void Board::calculateNumbers() {
-    for (int row = 0; row < rows; ++row) {
-        for (int col = 0; col < cols; ++col) {
-            if (hiddenBoard[row][col] == -1) {
-                continue;
-            }
+void Board::countAdjacentMines() {
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) {
+            if (hiddenGrid[r][c] == -1) continue;
+            int mines = 0;
+            for (int dr = -1; dr <= 1; dr++)
+                for (int dc = -1; dc <= 1; dc++)
+                    if ((dr != 0 || dc != 0) && isValid(r + dr, c + dc) && hiddenGrid[r + dr][c + dc] == -1)
+                        mines++;
+            hiddenGrid[r][c] = mines;
+        }
+    }
+}
 
-            int count = 0;
-            for (int dr = -1; dr <= 1; ++dr) {
-                for (int dc = -1; dc <= 1; ++dc) {
-                    if (dr == 0 && dc == 0) {
-                        continue;
-                    }
-                    int nr = row + dr;
-                    int nc = col + dc;
-                    if (inside(nr, nc) && hiddenBoard[nr][nc] == -1) {
-                        ++count;
+void Board::display(bool revealAll) const {
+    cout << "\nMines Left: " << getMinesLeft() << "\n    ";
+    for (int c = 0; c < cols; c++) cout << c + 1 << " ";
+    cout << "\n   -------------------\n";
+    for (int r = 0; r < rows; r++) {
+        cout << " " << r + 1 << " | ";
+        for (int c = 0; c < cols; c++) {
+            char cell = displayGrid[r][c];
+            if (revealAll && hiddenGrid[r][c] == -1) cell = '*';
+            else if (revealAll && cell == '#') cell = (hiddenGrid[r][c] == 0) ? '.' : ('0' + hiddenGrid[r][c]);
+            cout << cell << " ";
+        }
+        cout << "\n";
+    }
+    cout << "\n";
+}
+
+bool Board::revealBFS(int r, int c) {
+    if (!isValid(r, c) || displayGrid[r][c] != '#') return false;
+    if (hiddenGrid[r][c] == -1) { displayGrid[r][c] = '*'; return true; }
+    vector<vector<bool>> visited(rows, vector<bool>(cols, false));
+    queue<pair<int, int>> q;
+    q.push(make_pair(r, c));
+    visited[r][c] = true;
+    while (!q.empty()) {
+        pair<int, int> curr = q.front(); q.pop();
+        int cr = curr.first, cc = curr.second;
+        int val = hiddenGrid[cr][cc];
+        displayGrid[cr][cc] = (val == 0) ? '.' : ('0' + val);
+        if (val == 0) {
+            for (int dr = -1; dr <= 1; dr++)
+                for (int dc = -1; dc <= 1; dc++) {
+                    int nr = cr + dr, nc = cc + dc;
+                    if (isValid(nr, nc) && !visited[nr][nc] && displayGrid[nr][nc] == '#') {
+                        visited[nr][nc] = true;
+                        q.push(make_pair(nr, nc));
                     }
                 }
-            }
-            hiddenBoard[row][col] = count;
-        }
-    }
-}
-
-void Board::print(bool revealAll) const {
-    std::cout << "\n    ";
-    for (int col = 0; col < cols; ++col) {
-        std::cout << col + 1 << ' ';
-    }
-    std::cout << "\n   ";
-    for (int col = 0; col < cols; ++col) {
-        std::cout << "--";
-    }
-    std::cout << "-\n";
-
-    for (int row = 0; row < rows; ++row) {
-        std::cout << (row + 1 < 10 ? " " : "") << row + 1 << " | ";
-        for (int col = 0; col < cols; ++col) {
-            char shown = displayBoard[row][col];
-            if (revealAll && hiddenBoard[row][col] == -1) {
-                shown = '*';
-            } else if (revealAll && shown == '#') {
-                shown = hiddenBoard[row][col] == 0
-                    ? '.' : static_cast<char>('0' + hiddenBoard[row][col]);
-            }
-            std::cout << shown << ' ';
-        }
-        std::cout << '\n';
-    }
-    std::cout << '\n';
-}
-
-bool Board::revealBFS(int row, int col) {
-    if (!inside(row, col) || displayBoard[row][col] == 'F' ||
-        displayBoard[row][col] != '#') {
-        return false;
-    }
-
-    if (hiddenBoard[row][col] == -1) {
-        displayBoard[row][col] = '*';
-        return true;
-    }
-
-    std::vector<std::vector<bool>> visited(rows, std::vector<bool>(cols, false));
-    std::queue<std::pair<int, int>> pending;
-    pending.push({row, col});
-
-    // BFS: process cells in first-in, first-out order.
-    while (!pending.empty()) {
-        auto current = pending.front();
-        pending.pop();
-        int r = current.first;
-        int c = current.second;
-
-        if (!inside(r, c) || visited[r][c] || displayBoard[r][c] == 'F' ||
-            displayBoard[r][c] != '#') {
-            continue;
-        }
-
-        visited[r][c] = true;
-        int value = hiddenBoard[r][c];
-        displayBoard[r][c] = (value == 0) ? '.' : static_cast<char>('0' + value);
-
-        if (value == 0) {
-            for (int dr = -1; dr <= 1; ++dr) {
-                for (int dc = -1; dc <= 1; ++dc) {
-                    if (dr == 0 && dc == 0) {
-                        continue;
-                    }
-                    int nr = r + dr;
-                    int nc = c + dc;
-                    if (inside(nr, nc) && !visited[nr][nc] &&
-                        displayBoard[nr][nc] == '#') {
-                        pending.push({nr, nc});
-                    }
-                }
-            }
         }
     }
     return false;
 }
 
-bool Board::revealDFS(int row, int col) {
-    if (!inside(row, col) || displayBoard[row][col] != '#') {
-        return false;
-    }
-
-    if (hiddenBoard[row][col] == -1) {
-        displayBoard[row][col] = '*';
-        return true;
-    }
-
-    std::vector<std::vector<bool>> visited(rows, std::vector<bool>(cols, false));
-    std::stack<std::pair<int, int>> pending;
-    pending.push({row, col});
-
-    // DFS: process cells in last-in, first-out order.
-    while (!pending.empty()) {
-        auto current = pending.top();
-        pending.pop();
-
-        int r = current.first;
-        int c = current.second;
-
-        if (!inside(r, c) || visited[r][c] || displayBoard[r][c] != '#') {
-            continue;
-        }
-
-        visited[r][c] = true;
-        int value = hiddenBoard[r][c];
-        displayBoard[r][c] = (value == 0) ? '.' : static_cast<char>('0' + value);
-
-        if (value == 0) {
-            for (int dr = -1; dr <= 1; ++dr) {
-                for (int dc = -1; dc <= 1; ++dc) {
-                    if (dr == 0 && dc == 0) {
-                        continue;
-                    }
-                    int nr = r + dr;
-                    int nc = c + dc;
-                    if (inside(nr, nc) && !visited[nr][nc] &&
-                        displayBoard[nr][nc] == '#') {
-                        pending.push({nr, nc});
+bool Board::revealDFS(int r, int c) {
+    if (!isValid(r, c) || displayGrid[r][c] != '#') return false;
+    if (hiddenGrid[r][c] == -1) { displayGrid[r][c] = '*'; return true; }
+    vector<vector<bool>> visited(rows, vector<bool>(cols, false));
+    stack<pair<int, int>> s;
+    s.push(make_pair(r, c));
+    visited[r][c] = true;
+    while (!s.empty()) {
+        pair<int, int> curr = s.top(); s.pop();
+        int cr = curr.first, cc = curr.second;
+        int val = hiddenGrid[cr][cc];
+        displayGrid[cr][cc] = (val == 0) ? '.' : ('0' + val);
+        if (val == 0) {
+            for (int dr = -1; dr <= 1; dr++)
+                for (int dc = -1; dc <= 1; dc++) {
+                    int nr = cr + dr, nc = cc + dc;
+                    if (isValid(nr, nc) && !visited[nr][nc] && displayGrid[nr][nc] == '#') {
+                        visited[nr][nc] = true;
+                        s.push(make_pair(nr, nc));
                     }
                 }
-            }
         }
     }
     return false;
 }
 
-bool Board::toggleFlag(int row, int col) {
-    if (!inside(row, col)) {
-        return false;
-    }
-    if (displayBoard[row][col] == '#') {
-        displayBoard[row][col] = 'F';
-        return true;
-    }
-    if (displayBoard[row][col] == 'F') {
-        displayBoard[row][col] = '#';
-        return true;
-    }
+bool Board::toggleFlag(int r, int c) {
+    if (!isValid(r, c)) return false;
+    if (displayGrid[r][c] == '#') { displayGrid[r][c] = 'F'; flagCount++; return true; }
+    if (displayGrid[r][c] == 'F') { displayGrid[r][c] = '#'; flagCount--; return true; }
     return false;
 }
 
-bool Board::isMine(int row, int col) const {
-    return inside(row, col) && hiddenBoard[row][col] == -1;
-}
-
-bool Board::isWon() const {
-    for (int row = 0; row < rows; ++row) {
-        for (int col = 0; col < cols; ++col) {
-            if (hiddenBoard[row][col] != -1 && displayBoard[row][col] == '#') {
-                return false;
-            }
-        }
-    }
+bool Board::checkWin() const {
+    for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++)
+            if (hiddenGrid[r][c] != -1 && displayGrid[r][c] == '#') return false;
     return true;
 }
 
-bool Board::isCovered(int row, int col) const {
-    return inside(row, col) && displayBoard[row][col] == '#';
-}
-
-bool Board::isFlagged(int row, int col) const {
-    return inside(row, col) && displayBoard[row][col] == 'F';
-}
-
-bool Board::hasSafeCell() const {
-    return rows * cols > mineCount;
-}
-
-int Board::getRows() const { return rows; }
-int Board::getCols() const { return cols; }
-int Board::getMineCount() const { return mineCount; }
-
-int Board::getHiddenValue(int row, int col) const {
-    return inside(row, col) ? hiddenBoard[row][col] : -2;
-}
-
-std::pair<int, int> Board::findFirstZero() const {
-    for (int row = 0; row < rows; ++row) {
-        for (int col = 0; col < cols; ++col) {
-            if (hiddenBoard[row][col] == 0) {
-                return {row, col};
+pair<int, int> Board::findHintCell() const {
+    pair<int, int> safe = make_pair(-1, -1);
+    for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++)
+            if (displayGrid[r][c] == '#' && hiddenGrid[r][c] != -1) {
+                if (hiddenGrid[r][c] == 0) return make_pair(r, c);
+                if (safe.first == -1) safe = make_pair(r, c);
             }
-        }
-    }
-    return {-1, -1};
-}
-
-std::pair<int, int> Board::findFirstSafeCell() const {
-    for (int row = 0; row < rows; ++row) {
-        for (int col = 0; col < cols; ++col) {
-            if (hiddenBoard[row][col] != -1) {
-                return {row, col};
-            }
-        }
-    }
-    return {-1, -1};
+    return safe;
 }

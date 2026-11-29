@@ -4,39 +4,33 @@
 #include <vector>
 #include <utility>
 
+using namespace std;
+
 class Board {
 private:
-    int rows;
-    int cols;
-    int mineCount;
-    std::vector<std::vector<int>> hiddenBoard; // -1 = mine, 0..8 = adjacent mines
-    std::vector<std::vector<char>> displayBoard; // # covered, F flagged, . zero, 1..8 revealed
+    int rows, cols, totalMines, flagCount;
+    vector<vector<int>> hiddenGrid;    // -1 = mine, 0..8 = neighbor mines
+    vector<vector<char>> displayGrid;  // # covered, F flag, . zero, 1..8
 
-    void calculateNumbers();
-    bool inside(int row, int col) const;
+    void countAdjacentMines();
+    bool isValid(int r, int c) const;
 
 public:
-    Board(int rowCount = 9, int colCount = 9, int mines = 10);
+    Board(int r = 9, int c = 9, int mines = 10);
+    void setupBoard();
+    void display(bool revealAll = false) const;
 
-    void reset();
-    void print(bool revealAll = false) const;
+    bool revealBFS(int r, int c);
+    bool revealDFS(int r, int c);
+    bool toggleFlag(int r, int c);
 
-    bool revealBFS(int row, int col);
-    bool revealDFS(int row, int col);
-    bool toggleFlag(int row, int col);
-
-    bool isMine(int row, int col) const;
-    bool isWon() const;
-    bool isCovered(int row, int col) const;
-    bool isFlagged(int row, int col) const;
-    bool hasSafeCell() const;
-
-    int getRows() const;
-    int getCols() const;
-    int getMineCount() const;
-    int getHiddenValue(int row, int col) const;
-    std::pair<int, int> findFirstZero() const;
-    std::pair<int, int> findFirstSafeCell() const;
+    bool checkWin() const;
+    bool isCovered(int r, int c) const { return isValid(r, c) && displayGrid[r][c] == '#'; }
+    bool isFlagged(int r, int c) const { return isValid(r, c) && displayGrid[r][c] == 'F'; }
+    int getRows() const { return rows; }
+    int getCols() const { return cols; }
+    int getMinesLeft() const { return totalMines - flagCount; }
+    pair<int, int> findHintCell() const;
 };
 
 #endif
