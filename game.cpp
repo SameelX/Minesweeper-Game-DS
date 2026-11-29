@@ -1,138 +1,102 @@
 #include "board.h"
 #include <iostream>
-#include <limits>
+#include <stack>
+#include <ctime>
+#include <string>
+
 using namespace std;
 
-void runGame()
-{
-    Board game;
-
-    const int TOTAL_SAFE_CELLS = 71;
-
-    int row, col;
-    char choice;
-
+class Game {
+private:
+    Board board;
+    stack<Board> undoHistory;
+    int undosLeft = 3, hintsLeft = 2;
     bool gameOver = false;
+    time_t startTime;
 
-    cout << "\n=================================\n";
-    cout << "       MINESWEEPER GAME\n";
-    cout << "=================================\n";
-    cout << "Board Size: 9 x 9\n";
-    cout << "Total Mines: 10\n\n";
-
-    cout << "Instructions:\n";
-    cout << "R row col = Reveal a cell\n";
-    cout << "F row col = Place or remove a flag\n";
-    cout << "Q         = Quit the game\n";
-    cout << "\nExample: R 2 3\n";
-    cout << "         F 4 5\n\n";
-
-    while (!gameOver)
-    {
-        game.displayBoard();
-
-        cout << "\nRevealed Safe Cells: "
-             << game.getRevealedSafeCount()
-             << " / " << TOTAL_SAFE_CELLS << endl;
-
-        cout << "Flags Placed: "
-             << game.getFlagCount() << " / 10" << endl;
-
-        cout << "\nEnter your move (R/F/Q): ";
-
-        cin >> choice;
-
-        // Convert input to uppercase
-        if (choice >= 'a' && choice <= 'z')
-        {
-            choice = choice - 32;
-        }
-
-        // Quit the game
-        if (choice == 'Q')
-        {
-            cout << "\nYou quit the game!\n";
-            game.displayBoard(true);
-            break;
-        }
-
-        // Check whether the command is valid
-        if (choice != 'R' && choice != 'F')
-        {
-            cout << "\nInvalid command! Please enter R, F or Q.\n";
-            continue;
-        }
-
-        cout << "Enter row (0-8): ";
-        cin >> row;
-
-        cout << "Enter column (0-8): ";
-        cin >> col;
-
-        // Handle invalid input
-        if (cin.fail())
-        {
-            cin.clear();
-            cin.ignore(numeric_limits<streamsize>::max(), '\n');
-
-            cout << "\nInvalid input! Please enter numbers.\n";
-            continue;
-        }
-
-        // Check board boundaries
-        if (row < 0 || row >= 9 || col < 0 || col >= 9)
-        {
-            cout << "\nInvalid position! Choose between 0 and 8.\n";
-            continue;
-        }
-
-        // Reveal a cell
-        if (choice == 'R')
-        {
-            if (game.isFlagged(row, col))
-            {
-                cout << "\nThis cell is flagged. Remove the flag first.\n";
-                continue;
-            }
-
-            if (!game.revealCell(row, col))
-            {
-                cout << "\nBOOM! You hit a mine!\n";
-                cout << "GAME OVER!\n";
-
-                game.displayBoard(true);
-                gameOver = true;
-                continue;
-            }
-
-            cout << "\nCell revealed successfully!\n";
-        }
-
-        // Place or remove a flag
-        else if (choice == 'F')
-        {
-            if (game.toggleFlag(row, col))
-            {
-                cout << "\nFlag status changed successfully!\n";
-            }
-            else
-            {
-                cout << "\nCannot place a flag on a revealed cell!\n";
-            }
-        }
-
-        // Check winning condition
-        if (game.getRevealedSafeCount() == TOTAL_SAFE_CELLS)
-        {
-            cout << "\n=================================\n";
-            cout << "       CONGRATULATIONS!\n";
-            cout << "       YOU WIN THE GAME!\n";
-            cout << "=================================\n";
-
-            game.displayBoard(true);
-            gameOver = true;
-        }
+    void showMenu() const {
+        cout << "\nCommands: r row col | f row col | u (undo:" << undosLeft
+             << ") | ? (hint:" << hintsLeft << ") | b (bench) | n (new) | h | q\n\n";
     }
 
-    cout << "\nThank you for playing Minesweeper!\n";
-}
+    void doUndo() {
+        if (undosLeft <= 0 || undoHistory.empty()) {
+            cout << "Cannot undo! (Max 3 undos per game)\n"; return;
+        }
+        board = undoHistory.top();
+        undoHistory.pop();
+        undosLeft--;
+        cout << "Move undone! Undos remaining: " << undosLeft << "\n";
+        board.display();
+    }
+
+    void doHint() {
+        if (hintsLeft <= 0) { cout << "No hints remaining!\n"; return; }
+        pair<int, int> cell = board.findHintCell();
+        if (cell.first == -1) { cout << "No safe cells left!\n"; return; }
+        hintsLeft--;
+        cout << "Hint (" << hintsLeft << " left): Try row " << cell.first + 1 << ", col " << cell.second + 1 << "\n";
+    }
+
+    void doBenchmark() const {
+        Board testBoard;
+        pair<int, int> cell = testBoard.findHintCell();
+        if (cell.first == -1) return;
+        Board b1 = testBoard, b2 = testBoard;
+        clock_t t1 = clock(); b1.revealBFS(cell.first, cell.second);
+        clock_t t2 = clock(); b2.revealDFS(cell.first, cell.second);
+        clock_t t3 = clock();
+        cout << "Benchmark -> BFS (Queue): " << double(t2 - t1) / CLOCKS_PER_SEC * 1e6 << " us | "
+             << "DFS (Stack): " << double(t3 - t2) / CLOCKS_PER_SEC * 1e6 << " us\n";
+    }
+
+public:
+    Game() { startTime = time(0); }
+
+    void start() {
+        cout << "=== WELCOME TO MINESWEEPER (9x9) ===\n";
+        showMenu();
+        board.display();
+        string cmd;
+        while (!gameOver) {
+            int seconds = (int)difftime(time(0), startTime);
+            cout << "[" << seconds << "s] Enter command: ";
+            if (!(cin >> cmd)) break;
+            if (cmd == "q" || cmd == "Q") break;
+            if (cmd == "h" || cmd == "H") { showMenu(); continue; }
+            if (cmd == "u" || cmd == "U") { doUndo(); continue; }
+            if (cmd == "?") { doHint(); continue; }
+            if (cmd == "b" || cmd == "B") { doBenchmark(); continue; }
+            if (cmd == "n" || cmd == "N") {
+                board.setupBoard();
+                while (!undoHistory.empty()) undoHistory.pop();
+                undosLeft = 3; hintsLeft = 2; startTime = time(0);
+                board.display(); continue;
+            }
+            if (cmd == "r" || cmd == "R" || cmd == "f" || cmd == "F") {
+                int r, c;
+                if (!(cin >> r >> c)) { cin.clear(); cin.ignore(1000, '\n'); cout << "Invalid format!\n"; continue; }
+                r--; c--;
+                if (r < 0 || r >= board.getRows() || c < 0 || c >= board.getCols()) {
+                    cout << "Row and column must be between 1 and 9.\n"; continue;
+                }
+                if (cmd == "f" || cmd == "F") {
+                    if (!board.isCovered(r, c) && !board.isFlagged(r, c)) { cout << "Covered cells only.\n"; continue; }
+                    undoHistory.push(board); board.toggleFlag(r, c); board.display();
+                } else {
+                    if (!board.isCovered(r, c)) { cout << "Cell already open or flagged.\n"; continue; }
+                    undoHistory.push(board);
+                    if (board.revealBFS(r, c)) {
+                        gameOver = true; cout << "\nBOOM! Hit a mine in " << seconds << "s. Game Over!\n";
+                        board.display(true);
+                    } else if (board.checkWin()) {
+                        gameOver = true; cout << "\nCONGRATULATIONS! Won in " << seconds << "s!\n";
+                        board.display(true);
+                    } else board.display();
+                }
+            } else cout << "Unknown command! Type 'h' for help.\n";
+        }
+    }
+};
+
+int runGame() { Game myGame; myGame.start(); return 0; }

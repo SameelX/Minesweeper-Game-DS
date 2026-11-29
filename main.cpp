@@ -1,12 +1,7 @@
 #include <iostream>
-using namespace std;
 
-// Function defined in game.cpp
-void runGame();
+int runGame();
 
-int main()
-{
-    runGame();
-
-    return 0;
+int main() {
+    return runGame();
 }
