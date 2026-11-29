@@ -1,51 +1,42 @@
 #ifndef BOARD_H
 #define BOARD_H
 
-#include <iostream>
 #include <vector>
-using namespace std;
+#include <utility>
 
-class Board
-{
+class Board {
 private:
-    // 2D array to store hidden and revealed cells
-    char board[9][9];
+    int rows;
+    int cols;
+    int mineCount;
+    std::vector<std::vector<int>> hiddenBoard; // -1 = mine, 0..8 = adjacent mines
+    std::vector<std::vector<char>> displayBoard; // # covered, F flagged, . zero, 1..8 revealed
 
-    // 2D vector to store mine positions
-    // 1 = Mine, 0 = Safe cell
-    vector<vector<int>> mineBoard;
-
-    // 2D array to store flags
-    bool flagged[9][9];
-
-    int countAdjacentMines(int row, int col);
-    void placeMines();
-
-    // Automatically reveal neighboring safe cells
-    void floodReveal(int row, int col);
+    void calculateNumbers();
+    bool inside(int row, int col) const;
 
 public:
-    Board();
+    Board(int rowCount = 9, int colCount = 9, int mines = 10);
 
-    void resetBoard();
+    void reset();
+    void print(bool revealAll = false) const;
 
-    // Display board; showMines is true after Game Over
-    void displayBoard(bool showMines = false);
-
-    bool revealCell(int row, int col);
-
-    // Place or remove a flag
+    bool revealBFS(int row, int col);
+    bool revealDFS(int row, int col);
     bool toggleFlag(int row, int col);
 
-    // Get information about cells
-    char getCell(int row, int col);
-    bool isMine(int row, int col);
-    bool isFlagged(int row, int col);
+    bool isMine(int row, int col) const;
+    bool isWon() const;
+    bool isCovered(int row, int col) const;
+    bool isFlagged(int row, int col) const;
+    bool hasSafeCell() const;
 
-    // Get game counters
-    int getRevealedSafeCount();
-    int getFlagCount();
-    int getRemainingSafeCells();
+    int getRows() const;
+    int getCols() const;
+    int getMineCount() const;
+    int getHiddenValue(int row, int col) const;
+    std::pair<int, int> findFirstZero() const;
+    std::pair<int, int> findFirstSafeCell() const;
 };
 
 #endif
