@@ -5,6 +5,17 @@
 #include <queue>
 #include <stack>
 
+// ANSI color codes for modern Windows Terminal / VS Code Terminal
+#define RESET   "\033[0m"
+#define BOLD    "\033[1m"
+#define GRAY    "\033[90m"
+#define BLUE    "\033[94m"
+#define GREEN   "\033[92m"
+#define RED     "\033[91m"
+#define YELLOW  "\033[93m"
+#define MAGENTA "\033[95m"
+#define CYAN    "\033[96m"
+
 Board::Board(int r, int c, int mines) {
     rows = r; cols = c; totalMines = mines;
     srand(time(0));
@@ -42,20 +53,30 @@ void Board::countAdjacentMines() {
 }
 
 void Board::display(bool revealAll) const {
-    cout << "\nMines Left: " << getMinesLeft() << "\n    ";
+    cout << "\n  " << BOLD << CYAN << "Mines Left: " << getMinesLeft() << RESET << "\n";
+    cout << "      " << BOLD;
     for (int c = 0; c < cols; c++) cout << c + 1 << " ";
-    cout << "\n   -------------------\n";
+    cout << RESET << "\n    +-------------------+\n";
+
     for (int r = 0; r < rows; r++) {
-        cout << " " << r + 1 << " | ";
+        cout << "  " << BOLD << r + 1 << RESET << " | ";
         for (int c = 0; c < cols; c++) {
             char cell = displayGrid[r][c];
             if (revealAll && hiddenGrid[r][c] == -1) cell = '*';
             else if (revealAll && cell == '#') cell = (hiddenGrid[r][c] == 0) ? '.' : ('0' + hiddenGrid[r][c]);
-            cout << cell << " ";
+
+            if (cell == '#')      cout << GRAY << "# " << RESET;
+            else if (cell == '.') cout << GRAY << ". " << RESET;
+            else if (cell == 'F') cout << BOLD << YELLOW << "F " << RESET;
+            else if (cell == '*') cout << BOLD << RED << "* " << RESET;
+            else if (cell == '1') cout << BOLD << BLUE << "1 " << RESET;
+            else if (cell == '2') cout << BOLD << GREEN << "2 " << RESET;
+            else if (cell == '3') cout << BOLD << RED << "3 " << RESET;
+            else                  cout << BOLD << MAGENTA << cell << " " << RESET;
         }
-        cout << "\n";
+        cout << "|\n";
     }
-    cout << "\n";
+    cout << "    +-------------------+\n\n";
 }
 
 bool Board::revealBFS(int r, int c) {
